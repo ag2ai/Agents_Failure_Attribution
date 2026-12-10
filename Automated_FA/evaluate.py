@@ -16,9 +16,12 @@ def read_predictions(eval_file):
         return {}
 
     predictions = {}
-    pattern = r"Prediction for ([^:]+\.json):(.*?)(?=Prediction for|\Z)"
+    # The optional "(...)" accepts headers such as
+    # "Prediction for 52.json (Binary Search Result):" printed by Lib/local_model.py.
+    pattern = r"Prediction for ([^:]+?\.json)(?:\s*\([^)]*\))?:(.*?)(?=Prediction for|\Z)"
     blocks = re.finditer(pattern, data, re.DOTALL)
     parsed_count = 0
+    no_answer_count = 0
 
     for block in blocks:
         content = block.group(2).strip()
@@ -34,11 +37,18 @@ def read_predictions(eval_file):
                 'predicted_step': f"{step_number}"
             }
             parsed_count += 1
+        elif re.search(r"Step Number:\s*(None|N/?A)\b", content, re.IGNORECASE):
+            # The model declined to name a step. Counted as incorrect, as before,
+            # but reported separately from genuine parse failures.
+            no_answer_count += 1
+            print(f"Note: model gave no step (None/N/A) for {idx} in {eval_file}; counted as incorrect")
         else:
             print(f"Warning: Could not parse Agent Name/Step Number for {idx} in {eval_file}")
 
     print(f"--- Predictions Read from {eval_file} ---")
     print(f"Successfully parsed predictions for {parsed_count} files.")
+    if no_answer_count:
+        print(f"No step given (None/N/A) for {no_answer_count} files; these count as incorrect.")
     print("=======================================")
     return predictions
 
